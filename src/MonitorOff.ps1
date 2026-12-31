@@ -56,11 +56,18 @@ function Set-DisplayTimeouts {
     param(
         [Parameter(Mandatory)][guid]$Scheme,
         [Parameter(Mandatory)][uint32]$AC,
-        [Parameter(Mandatory)][uint32]$DC
+        [Parameter(Mandatory)][uint32]$DC,
+        [switch]$Recover
     )
     # WHY：VIDEOIDLE 以秒计；设为 1 秒可走系统原生熄屏路径，避免发送可能触发待机的显示器命令。
-    Invoke-PowerCfg @('/setacvalueindex', $Scheme, 'SUB_VIDEO', 'VIDEOIDLE', $AC) | Out-Null
-    Invoke-PowerCfg @('/setdcvalueindex', $Scheme, 'SUB_VIDEO', 'VIDEOIDLE', $DC) | Out-Null
+    # 用户可能在进程被终止后修改设置，恢复时只处理仍为临时值的项。
+    if ($Recover) { $current = Get-DisplayTimeouts -Scheme $Scheme }
+    if (-not $Recover -or ($current.AC -eq 1 -and $AC -ne 1)) {
+        Invoke-PowerCfg @('/setacvalueindex', $Scheme, 'SUB_VIDEO', 'VIDEOIDLE', $AC) | Out-Null
+    }
+    if (-not $Recover -or ($current.DC -eq 1 -and $DC -ne 1)) {
+        Invoke-PowerCfg @('/setdcvalueindex', $Scheme, 'SUB_VIDEO', 'VIDEOIDLE', $DC) | Out-Null
+    }
     # HOW：只有原方案仍为活动方案时才应用设置，避免切回用户后来选择的方案。
     if ([guid](Get-ActiveScheme) -eq $Scheme) {
         Invoke-PowerCfg @('/setactive', $Scheme) | Out-Null
@@ -106,8 +113,27 @@ function Restore-DisplayState {
         try { $scheme = [guid]$state.Scheme }
         catch { throw 'The recovery record contains an invalid power scheme.' }
     }
-    Set-DisplayTimeouts -Scheme $scheme -AC $ac -DC $dc
+    Set-DisplayTimeouts -Scheme $scheme -AC $ac -DC $dc -Recover
     Remove-Item -LiteralPath $StateFile -Force
+}
+
+function Get-InputTimestamp {
+    $info = [MonitorOffNative+LASTINPUTINFO]::new()
+    $info.cbSize = [uint32][Runtime.InteropServices.Marshal]::SizeOf($info)
+    if (-not [MonitorOffNative]::GetLastInputInfo([ref]$info)) {
+        throw 'GetLastInputInfo failed.'
+    }
+    $info.dwTime
+}
+
+function Wait-DisplayIdle {
+    param([uint32]$Before)
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.ElapsedMilliseconds -lt 5500) {
+        if ((Get-InputTimestamp) -ne $Before) { return $false }
+        Start-Sleep -Milliseconds 100
+    }
+    return ((Get-InputTimestamp) -eq $Before)
 }
 
 function Invoke-MonitorOff {
@@ -150,34 +176,24 @@ function Invoke-MonitorOff {
             throw 'PowerSetRequest failed.'
         }
 
-        $before = [MonitorOffNative+LASTINPUTINFO]::new()
-        $before.cbSize = [uint32][Runtime.InteropServices.Marshal]::SizeOf($before)
-        if (-not [MonitorOffNative]::GetLastInputInfo([ref]$before)) {
-            throw 'GetLastInputInfo failed.'
-        }
+        $before = Get-InputTimestamp
 
         New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
-        $savedTimeouts | ConvertTo-Json -Compress | Set-Content -LiteralPath $stateFile -Encoding UTF8
+        $tempFile = "$stateFile.tmp"
+        $savedTimeouts | ConvertTo-Json -Compress | Set-Content -LiteralPath $tempFile -Encoding UTF8
+        [IO.File]::Move($tempFile, $stateFile)
         $stateSaved = $true
 
         Set-DisplayTimeouts -Scheme $savedTimeouts.Scheme -AC 1 -DC 1
         # HOW：等待 Windows 原生显示器空闲计时器到期。
-        Start-Sleep -Milliseconds 5500
+        if (-not (Wait-DisplayIdle -Before $before)) { return }
 
         # HOW：显示器进入空闲关闭状态后，立即恢复用户原来的超时设置。
         Restore-DisplayState -StateFile $stateFile
         $stateRestored = $true
 
-        while ($true) {
+        while ((Get-InputTimestamp) -eq $before) {
             Start-Sleep -Milliseconds 200
-            $current = [MonitorOffNative+LASTINPUTINFO]::new()
-            $current.cbSize = $before.cbSize
-            if (-not [MonitorOffNative]::GetLastInputInfo([ref]$current)) {
-                throw 'GetLastInputInfo failed.'
-            }
-            if ($current.dwTime -ne $before.dwTime) {
-                break
-            }
         }
     }
     finally {
@@ -208,7 +224,19 @@ try {
     try { $ownsMutex = $mutex.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
     if (-not $ownsMutex) { throw 'win-monitor-off is already running.' }
-    Invoke-MonitorOff
+    # 与原生版共用恢复锁，避免同时访问同一份恢复记录。
+    $transaction = [Threading.Mutex]::new($false, 'Global\win-monitor-off-timeout-v2')
+    $ownsTransaction = $false
+    try {
+        try { $ownsTransaction = $transaction.WaitOne(3000) }
+        catch [Threading.AbandonedMutexException] { $ownsTransaction = $true }
+        if (-not $ownsTransaction) { throw 'Display timeout recovery is busy.' }
+        Invoke-MonitorOff
+    }
+    finally {
+        if ($ownsTransaction) { $transaction.ReleaseMutex() }
+        $transaction.Dispose()
+    }
 }
 finally {
     if ($ownsMutex) { $mutex.ReleaseMutex() }

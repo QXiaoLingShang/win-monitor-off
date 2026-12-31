@@ -3,7 +3,11 @@
 检查脚本解析、恢复逻辑和只读电源方案查询。
 .DESCRIPTION
 通过模拟电源命令验证逻辑，并只读查询本机活动方案；不会启动关屏会话或修改电源设置。
+.PARAMETER MockOnly
+仅运行脚本模拟测试，跳过 C# 编译和本机电源方案查询。
 #>
+
+param([switch]$MockOnly)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
@@ -15,8 +19,10 @@ $ast = [Management.Automation.Language.Parser]::ParseFile(
 if ($errors.Count) { throw ($errors -join "`n") }
 
 # HOW：只加载函数定义，不在检查中启动实际关屏会话。
-$nativeType = Get-Content -Raw -LiteralPath (Join-Path $root 'src/NativeMethods.cs')
-Add-Type -TypeDefinition $nativeType
+if (-not $MockOnly) {
+    $nativeType = Get-Content -Raw -LiteralPath (Join-Path $root 'src/NativeMethods.cs')
+    Add-Type -TypeDefinition $nativeType
+}
 $ast.FindAll({ param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst]
 }, $true) | ForEach-Object { Invoke-Expression $_.Extent.Text }
@@ -30,9 +36,14 @@ function Assert-Throws([scriptblock]$Action, [string]$Message) {
     Assert-True $failed $Message
 }
 
-$expectedSize = if ([IntPtr]::Size -eq 8) { 32 } else { 24 }
-$reason = [MonitorOffNative+REASON_CONTEXT]::new()
-Assert-True ([Runtime.InteropServices.Marshal]::SizeOf($reason) -eq $expectedSize) 'Wrong REASON_CONTEXT ABI size.'
+function Get-InputTimestamp { [uint32]42 }
+Assert-True (-not (Wait-DisplayIdle -Before 41)) 'Input should cancel the initial wait.'
+
+if (-not $MockOnly) {
+    $expectedSize = if ([IntPtr]::Size -eq 8) { 32 } else { 24 }
+    $reason = [MonitorOffNative+REASON_CONTEXT]::new()
+    Assert-True ([Runtime.InteropServices.Marshal]::SizeOf($reason) -eq $expectedSize) 'Wrong REASON_CONTEXT ABI size.'
+}
 
 $script:activeScheme = '381b4222-f694-41f0-9685-ff5bb260df2e'
 $otherScheme = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
@@ -67,6 +78,7 @@ $script:commands.Clear()
 Set-DisplayTimeouts -Scheme $script:activeScheme -AC 0 -DC 0
 Assert-True ($script:commands[-1] -eq "/setactive $script:activeScheme") 'Active plan changes were not applied.'
 
+$script:query = "Minimum: 0x0`nMaximum: 0xffffffff`nStep: 0x1`nAC: 0x1`nDC: 0x1"
 $tempDirectory = Join-Path ([IO.Path]::GetTempPath()) ('win-monitor-off-check-' + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $tempDirectory | Out-Null
 $stateFile = Join-Path $tempDirectory 'state.json'
@@ -78,6 +90,13 @@ try {
     $script:failWrite = $false
     Restore-DisplayState -StateFile $stateFile
     Assert-True (-not (Test-Path $stateFile)) 'Successful restoration left a stale record.'
+
+    $script:commands.Clear()
+    $script:query = "Minimum: 0x0`nMaximum: 0xffffffff`nStep: 0x1`nAC: 0x4b0`nDC: 0x1"
+    @{ Scheme = $otherScheme; AC = 600; DC = 300 } | ConvertTo-Json | Set-Content $stateFile
+    Restore-DisplayState -StateFile $stateFile
+    Assert-True (-not ($script:commands -match '^/setacvalueindex')) 'Recovery overwrote a newer AC value.'
+    Assert-True ($script:commands -contains "/setdcvalueindex $otherScheme SUB_VIDEO VIDEOIDLE 300") 'DC recovery was skipped.'
 
     '{"AC":0,"DC":300}' | Set-Content $stateFile
     Restore-DisplayState -StateFile $stateFile -WarningAction SilentlyContinue
@@ -101,6 +120,11 @@ try {
 finally {
     Remove-Item -LiteralPath $stateFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $tempDirectory
+}
+
+if ($MockOnly) {
+    Write-Output 'Mock checks passed (no native compilation or power commands).'
+    return
 }
 
 # HOW：只读查询本机活动方案，确认解析器能处理实际 powercfg 输出。

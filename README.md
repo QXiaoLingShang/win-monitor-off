@@ -6,68 +6,37 @@
 
 Have you ever been running a long task on a laptop connected to an external monitor and wanted to turn off the screens so the light would not disturb others, only to realize that closing the lid may put the computer to sleep while turning off only the external monitor leaves the laptop's built-in display on?
 
-Manually switching off the monitor, unplugging it, or repeatedly closing the lid gets tedious. Worse, the system may go to sleep as the screens turn off, interrupting background tasks. `win-monitor-off` was built for this: it temporarily sets the active power plan's display idle timeout to one second and asks Windows to keep the system running during the session. About six seconds later, the displays turn off and the original timeout is restored while background tasks continue. Keyboard or mouse input wakes the displays and ends the session.
+With `win-monitor-off`, you can turn off both screens and ask Windows to keep the laptop awake while a download or render finishes. When you’re ready to get back to work, move the mouse or press a key. The screens wake up and the program exits.
 
 ## Usage
 
-1. Download the [latest complete Windows package](https://github.com/QXiaoLingShang/win-monitor-off/releases/latest) and extract it. Keep the extracted folder structure intact.
-2. Run `monitor_off.bat`. Leave the keyboard and mouse idle for about six seconds while Windows turns off the displays.
-3. Press a key or move the mouse to wake the displays and end the session.
+Version 2 runs on 64-bit Windows 10 and 11. All you need is `monitor_off.exe`. No installation or PowerShell is required.
 
-No installation is needed. The tool requires Windows 10 or 11, Windows PowerShell 5.1 or PowerShell 7, and permission to change the active power plan.
+1. Double-click `monitor_off.exe`. It runs in the background without opening a window.
+2. Give Windows a few seconds to turn off the displays. Moving the mouse or pressing a key during this time cancels the request and closes the program.
+3. Move the mouse or press any key when you want to wake the displays.
 
-To restore saved display timeouts without starting a new session, run:
+Version 2 is an unreleased preview. For a ready-to-use download, get the complete archive from the [v1.0.2 release page](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2), extract it and double-click `monitor_off.bat`. This older version requires PowerShell. Keep the extracted files together.
+
+## Common questions
+
+- **Screens still on?** Try pausing video playback or stopping screen sharing. Both can keep the displays awake. Your account also needs permission to change the active power plan.
+- **Can I close the lid?** Check what Windows does when you close it. If closing the lid puts the laptop to sleep, leave it open so your tasks can keep running.
+- **Running a task overnight?** Plug the laptop in. On a Modern Standby laptop running on battery, Windows may stop honoring the request to stay awake five minutes after the configured sleep timeout.
+
+## How do I restore my display timeout?
+
+Normally, this happens automatically. The program briefly sets the display timeout to one second and restores your usual setting as soon as Windows reports that the displays are off. If Windows doesn't confirm within ten seconds, the program restores the timeout and shows an error.
+
+If the program exits unexpectedly, a second process tries to restore the timeout. If your screens still turn off after just a few seconds, open a terminal in the folder containing `monitor_off.exe` and run the following command. It restores the settings without starting another session.
 
 ```powershell
-.\monitor_off.bat -Restore
+.\monitor_off.exe -Restore
 ```
-
-If the program is interrupted, the next launch restores the saved timeouts before starting a new session.
-
-## Limitations
-
-- The tool asks Windows to turn off the displays, but cannot guarantee that they do. If a display stays on, another app or a Windows power setting may be keeping it awake.
-- Do not choose Sleep during a session. If closing the lid is configured to put the laptop to sleep, keep the lid open; sleep suspends the session and may pause background work.
-- On a Modern Standby laptop running on battery, Windows ends this keep-awake request five minutes after the configured sleep timeout. Connect the laptop to AC power for longer tasks.
 
 ## For contributors
 
-The [contribution guide](docs/CONTRIBUTING.md) explains how to run the checks with Windows PowerShell 5.1 and PowerShell 7.
-
-To build the optional EXE package, use PowerShell 7 with clang or gcc installed:
-
-```powershell
-pwsh -NoProfile -File .\scripts\package.ps1
-```
-
-The package is created in `dist/`. Keep its files together when running `monitor_off.exe`.
-
-## Project structure
-
-```text
-win-monitor-off/
-├── .github/workflows/       # CI checks and package build
-├── docs/
-│   ├── CHANGELOG.md         # Project update history
-│   ├── CONTRIBUTING.md      # Contribution guide
-│   └── DEVELOPMENT.md       # Architecture and implementation notes
-├── scripts/
-│   └── package.ps1          # Builds the optional EXE package
-├── src/
-│   ├── MonitorOff.ps1       # Display and power-management behavior
-│   ├── NativeMethods.cs     # Windows API declarations
-│   └── launcher.c           # Optional native launcher
-├── tests/check.ps1          # PowerShell checks
-├── monitor_off.bat          # Windows entry point
-├── monitor_off.ps1          # PowerShell entry point
-├── LICENSE                  # MIT License
-├── README.md                # English overview and usage
-└── README.zh-CN.md          # Simplified Chinese overview and usage
-```
-
-## Documentation
-
-- [Development guide](docs/DEVELOPMENT.md), [contribution guide](docs/CONTRIBUTING.md), and [changelog](docs/CHANGELOG.md).
+Version 2 is written in Rust. The [development guide](docs/DEVELOPMENT.md) explains how it works and how to build it on Windows. For testing instructions, see [Contributing](docs/CONTRIBUTING.md). The [changelog](docs/CHANGELOG.md) lists changes by version.
 
 ## License
 

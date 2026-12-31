@@ -4,3 +4,6 @@
 *.cs text eol=lf
 *.md text eol=lf
 *.bat text eol=crlf
+*.rs text eol=lf
+*.toml text eol=lf
+Cargo.lock text eol=lf

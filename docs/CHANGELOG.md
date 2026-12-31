@@ -2,6 +2,20 @@
 
 This file records notable project updates.
 
+## Unreleased
+
+### v2.0.0-alpha.1
+
+- Added a standalone Windows executable that waits for display-off notifications and exits on wake or cancellation.
+- Added per-source recovery, an independent watchdog and compatibility with v1.0.2 recovery records.
+- Added native tests and Windows CI artifact creation, checksums and version-matched tag releases.
+- Built the Windows x64 preview locally and passed all five Rust unit tests. Hardware behavior and the release workflow still need verification.
+
+### Legacy scripts
+
+- Cancel the initial idle wait on input and avoid overwriting changed AC or DC values during recovery.
+- Added a mock-only test mode that needs neither C# compilation nor live power queries.
+
 ## 2026-10-14
 
 ### v1.0.2

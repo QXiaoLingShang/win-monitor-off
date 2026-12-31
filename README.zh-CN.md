@@ -6,68 +6,37 @@
 
 你是否遇到过这样的情况：笔记本外接显示器运行着耗时任务，你想关掉屏幕避免光线打扰他人，却发现合上笔记本盖可能让电脑进入睡眠，而只关闭外接显示器又会让笔记本内屏继续亮着？
 
-手动关闭显示器、拔掉连接线或反复合盖不仅繁琐，更糟糕的是，屏幕熄灭的同时系统可能直接进入睡眠，导致后台任务中断。`win-monitor-off` 正是为此设计——它会临时将当前电源方案的显示器空闲关闭时间设为一秒，并请求 Windows 在会话期间保持系统运行。约六秒后，显示器熄灭，原来的关闭时间恢复，后台任务继续运行；按键或移动鼠标会重新点亮显示器并结束本次会话。
+用 `win-monitor-off`，你可以让笔记本和外接显示器一起熄屏。熄屏期间，程序会请求 Windows 暂缓自动睡眠，让下载、渲染等后台任务继续运行。想用电脑时，动一下鼠标或按任意键，屏幕就会亮起，程序也会自动退出。
 
 ## 使用
 
-1. 前往 [Releases 发布页](https://github.com/QXiaoLingShang/win-monitor-off/releases/latest)下载最新的 Windows 完整文件包并解压，保持文件结构不变。
-2. 运行 `monitor_off.bat`，然后约六秒内不要操作键盘或鼠标，等待 Windows 关闭显示器。
-3. 按任意键或移动鼠标，重新点亮显示器并结束本次会话。
+v2 适用于 Windows 10 和 11（64 位）。只需一个 `monitor_off.exe`，无需安装，也不依赖 PowerShell。
 
-程序无需安装。运行需要 Windows 10 或 11、Windows PowerShell 5.1 或 PowerShell 7，以及修改活动电源方案的权限。
+1. 双击 `monitor_off.exe`。程序会在后台运行，不会弹出窗口。
+2. 等几秒钟，让 Windows 关闭屏幕。如果这时动了鼠标或按了键，程序会取消熄屏并退出。
+3. 想继续用电脑时，移动鼠标或按任意键即可。
 
-只恢复已保存的显示器关闭时间、不开始新的会话：
+v2 目前是预览版，尚未发布。想直接下载使用，可以先到 [v1.0.2 发布页](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2)下载完整压缩包，解压后双击 `monitor_off.bat`。旧版需要 PowerShell，请保留解压出来的所有文件。
+
+## 常见问题
+
+- **屏幕一直亮着？** 播放视频或共享屏幕时，应用可能会阻止自动熄屏。可以先暂停播放或结束共享，再试一次。程序也需要有权限修改当前电源方案。
+- **熄屏后能合上笔记本吗？** 如果你在 Windows 里设置了合盖后睡眠，就让盖子开着。电脑一旦睡眠，后台任务也会暂停。
+- **能让电脑跑一整晚吗？** 建议接上电源。支持现代待机（Modern Standby）的笔记本如果只用电池供电，Windows 可能只允许程序把自动睡眠推迟 5 分钟。
+
+## 如何恢复原来的熄屏时间？
+
+正常情况下不用手动恢复。程序会暂时把自动熄屏时间调到 1 秒，收到 Windows 的熄屏通知后就改回原值。如果等了 10 秒仍没收到通知，程序会恢复设置并提示你。
+
+如果程序意外退出，另一个进程会尝试恢复设置。要是屏幕仍然每隔几秒就熄灭，可以在 `monitor_off.exe` 所在的文件夹里打开终端，运行下面的命令。它只恢复设置，不会再次熄屏。
 
 ```powershell
-.\monitor_off.bat -Restore
+.\monitor_off.exe -Restore
 ```
-
-如果程序意外中断，下次启动时会先恢复保存的关闭时间，再开始新的会话。
-
-## 使用限制
-
-- 程序会请求 Windows 关闭显示器，但无法保证显示器一定熄灭。如果屏幕仍亮着，可能是其他应用或 Windows 电源设置要求它保持开启。
-- 会话期间不要选择“睡眠”。如果合盖操作设置为让笔记本进入睡眠，请保持笔记本开盖；睡眠会暂停会话，后台任务也可能中断。
-- 使用 Modern Standby 的笔记本在电池供电时，Windows 会在设定的系统睡眠超时之后五分钟结束此保持运行请求。长时间运行任务时，请接通电源。
 
 ## 参与开发
 
-如何使用 Windows PowerShell 5.1 和 PowerShell 7 运行检查，请见[参与开发指南（英文）](docs/CONTRIBUTING.md)。
-
-构建可选的 EXE 文件包需要 PowerShell 7 以及 clang 或 gcc：
-
-```powershell
-pwsh -NoProfile -File .\scripts\package.ps1
-```
-
-文件包生成在 `dist/`。运行 `monitor_off.exe` 时，请保持包内文件在一起。
-
-## 项目结构
-
-```text
-win-monitor-off/
-├── .github/workflows/       # CI 检查和文件包构建
-├── docs/
-│   ├── CHANGELOG.md         # 英文项目更新记录
-│   ├── CONTRIBUTING.md      # 英文参与开发指南
-│   └── DEVELOPMENT.md       # 英文开发与实现说明
-├── scripts/
-│   └── package.ps1          # 构建可选的 EXE 文件包
-├── src/
-│   ├── MonitorOff.ps1       # 显示器与电源管理逻辑
-│   ├── NativeMethods.cs     # Windows API 声明
-│   └── launcher.c           # 可选的原生启动器
-├── tests/check.ps1          # PowerShell 检查
-├── monitor_off.bat          # Windows 启动入口
-├── monitor_off.ps1          # PowerShell 启动入口
-├── LICENSE                  # MIT 许可证
-├── README.md                # 英文介绍与使用说明
-└── README.zh-CN.md          # 简体中文介绍与使用说明
-```
-
-## 项目文档
-
-- [开发说明（英文）](docs/DEVELOPMENT.md)、[参与开发指南（英文）](docs/CONTRIBUTING.md) 和 [更新记录（英文）](docs/CHANGELOG.md)。
+v2 用 Rust 编写。想了解熄屏原理或自己编译，可以看[开发说明](docs/DEVELOPMENT.md)。测试步骤和版本变化分别见[参与开发指南](docs/CONTRIBUTING.md)和[更新记录](docs/CHANGELOG.md)。
 
 ## 许可证
 

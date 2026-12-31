@@ -1,51 +1,52 @@
 # Development
 
-## Project layout
+## Native v2
 
-```text
-win-monitor-off/
-├── .github/workflows/       CI checks and package build
-├── docs/
-│   ├── CHANGELOG.md         Project update history
-│   ├── CONTRIBUTING.md      Contribution guide
-│   └── DEVELOPMENT.md       Architecture and implementation notes
-├── scripts/
-│   └── package.ps1          Builds the optional EXE package
-├── src/
-│   ├── MonitorOff.ps1       Display and power-management behavior
-│   ├── NativeMethods.cs     Windows API declarations used by PowerShell
-│   └── launcher.c           Optional native launcher
-├── tests/
-│   └── check.ps1            Safe checks with mocked power-plan commands
-├── monitor_off.bat          Windows entry point
-├── monitor_off.ps1          PowerShell entry point and option forwarding
-├── LICENSE                  MIT License
-├── README.md                English overview and usage
-└── README.zh-CN.md          Simplified Chinese overview and usage
-```
+The Rust executable uses windows-sys for Windows APIs and Serde for the recovery record. Double-clicking starts a single session. `-Restore` and its alias `--restore` only recover saved timeouts. Invalid arguments exit before changing any settings.
 
-Keep display behavior in `src/MonitorOff.ps1`. The root BAT and PowerShell scripts start it; the C launcher locates PowerShell and forwards supported options such as `-Restore`.
+The session creates a hidden window to receive [display notifications](https://learn.microsoft.com/en-us/windows/win32/power/power-setting-guids) and keyboard or mouse activity. It requests [continued system operation](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest) while Windows turns off the displays through its normal idle policy. The program does not inspect keystrokes.
 
-## Runtime flow
+The first display notification may report the current on state. Only a subsequent on notification after display-off ends a session. Input or suspend ends it at any point. If Windows does not confirm display-off within ten seconds, the program restores the timeouts and reports the failure.
 
-The program reads the active plan's display idle timeout (`VIDEOIDLE`) for AC and battery power, then saves those values and the plan identifier in `%LOCALAPPDATA%\win-monitor-off\display-timeout.json`. It creates a `PowerRequestSystemRequired` request so Windows stays awake during the session, temporarily sets both display timeouts to one second, and waits 5.5 seconds for Windows to turn off the display (about six seconds from launch). It then restores the saved timeouts and watches for keyboard or mouse input. Input ends the session and clears the power request. A later launch restores saved values if an earlier process was interrupted.
+### Source files
 
-Microsoft documents `VIDEOIDLE` as the display idle timeout in seconds in [Display idle timeout](https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/display-settings-display-idle-timeout). A system-required request keeps Windows from entering sleep after inactivity; if Windows enters sleep after a user action, such as closing the lid or choosing Sleep, the request ends. On Modern Standby systems running on battery, Windows may end it five minutes after the system sleep timeout. See Microsoft's [PowerSetRequest documentation](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-powersetrequest).
+- [main.rs](../src/main.rs) handles launch arguments, error dialogs and the single-instance lock.
+- [session.rs](../src/session.rs) controls when to restore the display timeout and when to exit.
+- [window.rs](../src/window.rs) receives display, suspend and keyboard or mouse notifications.
+- [power.rs](../src/power.rs) reads and updates the power plan and holds the system awake request.
+- [recovery.rs](../src/recovery.rs) saves the original settings and handles recovery after a crash.
 
-## Build a package
+### Recovery
 
-With PowerShell 7 and clang or gcc installed, run:
+1. Acquire the session and legacy mutexes. Under a separate transaction mutex, retry any saved recovery before starting. Both native and script versions use `%LOCALAPPDATA%\win-monitor-off\display-timeout.json`.
+2. Read the active scheme GUID and both VIDEOIDLE values. Flush a temporary JSON file and rename it in the same directory. Start a copy of this executable with the internal `--watchdog` argument before changing timeouts.
+3. Recheck the active scheme and original values before writing one second. Only apply a scheme if it is still active. A concurrent change between checking and writing is still possible because Windows exposes separate calls.
+4. On confirmation, timeout or cancellation, restore each value still set to one second. Leave other values unchanged. Retain the journal on error. Release the transaction lock before waiting for wake.
+5. The watchdog waits for the transaction lock and retries recovery if a record remains, including on abandoned ownership. It cannot recover while a hung parent still holds the lock. If both processes terminate, the next session or `--restore` retries. A record without a scheme GUID requires explicit legacy recovery on the intended plan.
+
+### Build and release
+
+Use stable Rust with the Windows MSVC target and Visual Studio C++ build tools. [Low-storage checks](CONTRIBUTING.md) skip compilation. A full build uses the locked dependency graph.
 
 ```powershell
-pwsh -NoProfile -File .\scripts\package.ps1
+cargo fmt --all --check
+cargo test --locked
+cargo build --release --locked
 ```
 
-The runnable folder is written to `dist/`. It contains both entry points, the complete `src/` folder, and `monitor_off.exe`, which launches the included PowerShell implementation. Keep those files together when using the package.
+The standalone executable is `target/release/monitor_off.exe`. The Check workflow runs on pull requests, pushes to main, manual dispatch and v2 tags. It uploads the x64 executable and a SHA-256 checksum. A pushed v2 tag matching the Cargo version also creates a GitHub Release after checks pass. Versions containing a hyphen are prereleases.
 
-If you encounter `native-idle-off-windows-x64.exe`, it is a legacy filename for the same launcher behavior as `monitor_off.exe`; current packages use `monitor_off.exe`. The old `win-monitor-off-windows-x64.exe` belongs to the original implementation and was superseded by the PowerShell-based behavior.
+### Manual verification
 
-## Checks and manual verification
+Use a noncritical interactive session on AC power. Record the active plan and both timeouts first. Keep the display power button accessible.
 
-Run `tests/check.ps1` in Windows PowerShell 5.1 and PowerShell 7. The checks mock power-plan changes, include a read-only query of the active plan, and do not turn off the display. GitHub Actions runs both shells and compiles the C launcher on Windows.
+- Confirm input before display-off cancels promptly. Check ordinary wake, duplicate launches and a display-blocking application. Verify that the ten-second confirmation limit releases the power request.
+- Verify both timeouts after success, cancellation, power plan switching and changing one value during recovery. Test a zero timeout as well.
+- On a test machine, stop just the main process during the short temporary interval and verify watchdog recovery. Test restart recovery separately. Keep a copy of the initial settings.
+- Check Modern Standby and battery behavior separately.
 
-For a manual check, connect AC power, record the active plan's display timeout, run `monitor_off.bat`, and confirm that the display turns off after several seconds, input wakes it, and the original timeout is restored. Also try `monitor_off.bat -Restore` and start a second instance while a session is running. Hardware behavior requires an interactive Windows session and cannot be covered by CI.
+## Legacy script path
+
+`monitor_off.bat` and `monitor_off.ps1` start `src/MonitorOff.ps1`. This version still uses powercfg, a cancellable 5.5-second wait and input polling. The optional C launcher depends on adjacent scripts. On Windows with PowerShell 7 and clang or gcc, `pwsh -NoProfile -File .\scripts\package.ps1` builds the legacy folder in `dist/`. Its executable has the same name as the native binary. Keep the directories separate.
+
+The full legacy checks run `tests/check.ps1` in Windows PowerShell 5.1 and PowerShell 7, compile C# declarations and read the active scheme. Writes are mocked. Use `-MockOnly` to skip compilation and live queries.
