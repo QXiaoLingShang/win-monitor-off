@@ -26,10 +26,11 @@ The first display notification may report the current on state. Only a subsequen
 
 ### Build and release
 
-Use stable Rust with the Windows MSVC target and Visual Studio C++ build tools. [Low-storage checks](CONTRIBUTING.md) skip compilation. A full build uses the locked dependency graph.
+Use stable Rust with the Windows MSVC target and Visual Studio C++ build tools. [Low-storage checks](CONTRIBUTING.md) skip compilation. The release build links the MSVC runtime statically so users can run the EXE without installing the Visual C++ Redistributable.
 
 ```powershell
 cargo fmt --all --check
+$env:RUSTFLAGS = '-C target-feature=+crt-static'
 cargo test --locked
 cargo build --release --locked
 ```
