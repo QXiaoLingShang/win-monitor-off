@@ -2,14 +2,14 @@
 
 This file records notable project updates.
 
-## Unreleased
+## 2027-01-01
 
-### v2.0.0-alpha.1
+### [v2.0.0-alpha.1](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v2.0.0-alpha.1) (prerelease)
 
 - Added a standalone Windows executable that waits for display-off notifications and exits on wake or cancellation.
 - Added per-source recovery, an independent watchdog and compatibility with v1.0.2 recovery records.
 - Added native tests and Windows CI artifact creation, checksums and version-matched tag releases.
-- Built the Windows x64 preview locally and passed all five Rust unit tests. Hardware behavior and the release workflow still need verification.
+- Published the Windows x64 executable and SHA-256 checksum after the Windows build and tests passed. Display behavior still needs verification on physical devices.
 
 ### Legacy scripts
 

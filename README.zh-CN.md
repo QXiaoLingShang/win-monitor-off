@@ -10,13 +10,15 @@
 
 ## 使用
 
-v2 适用于 Windows 10 和 11（64 位）。只需一个 `monitor_off.exe`，无需安装，也不依赖 PowerShell。
+[下载 monitor_off.exe](https://github.com/QXiaoLingShang/win-monitor-off/releases/download/v2.0.0-alpha.1/monitor_off.exe) · [v2.0.0-alpha.1 预览版](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v2.0.0-alpha.1) · Windows 10 / 11（x64）
+
+只需下载这一个文件，无需安装，也不依赖 PowerShell。
 
 1. 双击 `monitor_off.exe`。程序会在后台运行，不会弹出窗口。
 2. 等几秒钟，让 Windows 关闭屏幕。如果这时动了鼠标或按了键，程序会取消熄屏并退出。
 3. 想继续用电脑时，移动鼠标或按任意键即可。
 
-v2 目前是预览版，尚未发布。想直接下载使用，可以先到 [v1.0.2 发布页](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2)下载完整压缩包，解压后双击 `monitor_off.bat`。旧版需要 PowerShell，请保留解压出来的所有文件。
+如果你想用[稳定版 v1.0.2](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2)，请下载完整压缩包，解压后双击 `monitor_off.bat`。这个版本需要 PowerShell，请把解压出来的文件放在一起。
 
 ## 常见问题
 

@@ -10,13 +10,15 @@ With `win-monitor-off`, you can turn off both screens and ask Windows to keep th
 
 ## Usage
 
-Version 2 runs on 64-bit Windows 10 and 11. All you need is `monitor_off.exe`. No installation or PowerShell is required.
+[Download monitor_off.exe](https://github.com/QXiaoLingShang/win-monitor-off/releases/download/v2.0.0-alpha.1/monitor_off.exe) · [v2.0.0-alpha.1 preview](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v2.0.0-alpha.1) · Windows 10 / 11 (x64)
+
+The EXE is the only file you need. No installation or PowerShell is required.
 
 1. Double-click `monitor_off.exe`. It runs in the background without opening a window.
 2. Give Windows a few seconds to turn off the displays. Moving the mouse or pressing a key during this time cancels the request and closes the program.
 3. Move the mouse or press any key when you want to wake the displays.
 
-Version 2 is an unreleased preview. For a ready-to-use download, get the complete archive from the [v1.0.2 release page](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2), extract it and double-click `monitor_off.bat`. This older version requires PowerShell. Keep the extracted files together.
+If you prefer the [stable v1.0.2 release](https://github.com/QXiaoLingShang/win-monitor-off/releases/tag/v1.0.2), download the complete archive, extract it and double-click `monitor_off.bat`. This version requires PowerShell. Keep the extracted files together.
 
 ## Common questions
 
